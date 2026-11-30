@@ -38,28 +38,41 @@ func NewNode(shapes []Shape) *Node {
 }
 
 func (node *Node) Intersect(r Ray, tmin, tmax float64) Hit {
-	var tsplit float64
-	var leftFirst bool
-	switch node.Axis {
-	case AxisNone:
+	if node.Axis == AxisNone {
 		return node.IntersectShapes(r)
-	case AxisX:
-		tsplit = (node.Point - r.Origin.X) / r.Direction.X
-		leftFirst = (r.Origin.X < node.Point) || (r.Origin.X == node.Point && r.Direction.X <= 0)
-	case AxisY:
-		tsplit = (node.Point - r.Origin.Y) / r.Direction.Y
-		leftFirst = (r.Origin.Y < node.Point) || (r.Origin.Y == node.Point && r.Direction.Y <= 0)
-	case AxisZ:
-		tsplit = (node.Point - r.Origin.Z) / r.Direction.Z
-		leftFirst = (r.Origin.Z < node.Point) || (r.Origin.Z == node.Point && r.Direction.Z <= 0)
 	}
-	var first, second *Node
+	var origin, direction float64
+	switch node.Axis {
+	case AxisX:
+		origin, direction = r.Origin.X, r.Direction.X
+	case AxisY:
+		origin, direction = r.Origin.Y, r.Direction.Y
+	case AxisZ:
+		origin, direction = r.Origin.Z, r.Direction.Z
+	}
+	point := node.Point
+	if direction == 0 {
+		// The ray runs parallel to the split plane and never crosses it.
+		// Test only the child it occupies, or both when it lies exactly on
+		// the plane. Dividing by zero here used to yield NaN and misroute
+		// the traversal, which parallel projection can trigger on every
+		// axis-aligned view ray.
+		if origin < point {
+			return node.Left.Intersect(r, tmin, tmax)
+		}
+		if origin > point {
+			return node.Right.Intersect(r, tmin, tmax)
+		}
+		return node.Left.Intersect(r, tmin, tmax).Min(node.Right.Intersect(r, tmin, tmax))
+	}
+	tsplit := (point - origin) / direction
+	if math.IsNaN(tsplit) {
+		return node.Left.Intersect(r, tmin, tmax).Min(node.Right.Intersect(r, tmin, tmax))
+	}
+	leftFirst := (origin < point) || (origin == point && direction <= 0)
+	first, second := node.Right, node.Left
 	if leftFirst {
-		first = node.Left
-		second = node.Right
-	} else {
-		first = node.Right
-		second = node.Left
+		first, second = node.Left, node.Right
 	}
 	if tsplit > tmax || tsplit <= 0 {
 		return first.Intersect(r, tmin, tmax)
@@ -71,11 +84,7 @@ func (node *Node) Intersect(r Ray, tmin, tmax float64) Hit {
 			return h1
 		}
 		h2 := second.Intersect(r, tsplit, math.Min(tmax, h1.T))
-		if h1.T <= h2.T {
-			return h1
-		} else {
-			return h2
-		}
+		return h1.Min(h2)
 	}
 }
 

@@ -63,25 +63,51 @@ func (a Box) Extend(b Box) Box {
 	return Box{a.Min.Min(b.Min), a.Max.Max(b.Max)}
 }
 
+// Intersect returns the entry and exit parameters of the ray along the box.
+// An empty interval is reported as (1, 0), so callers can compare tmin > tmax.
+//
+// A ray component that is exactly zero is handled explicitly. This is
+// important for parallel (orthographic) projection, where view rays are
+// commonly axis aligned: dividing by zero used to produce NaN and made
+// occluders disappear, exposing lines that were behind them.
 func (b *Box) Intersect(r Ray) (float64, float64) {
-	x1 := (b.Min.X - r.Origin.X) / r.Direction.X
-	y1 := (b.Min.Y - r.Origin.Y) / r.Direction.Y
-	z1 := (b.Min.Z - r.Origin.Z) / r.Direction.Z
-	x2 := (b.Max.X - r.Origin.X) / r.Direction.X
-	y2 := (b.Max.Y - r.Origin.Y) / r.Direction.Y
-	z2 := (b.Max.Z - r.Origin.Z) / r.Direction.Z
-	if x1 > x2 {
-		x1, x2 = x2, x1
+	if !r.Origin.IsFinite() || !r.Direction.IsFinite() {
+		return 1, 0
 	}
-	if y1 > y2 {
-		y1, y2 = y2, y1
+	if r.Direction.LengthSquared() == 0 {
+		return 1, 0
 	}
-	if z1 > z2 {
-		z1, z2 = z2, z1
+	mins := [3]float64{b.Min.X, b.Min.Y, b.Min.Z}
+	maxs := [3]float64{b.Max.X, b.Max.Y, b.Max.Z}
+	origin := [3]float64{r.Origin.X, r.Origin.Y, r.Origin.Z}
+	dir := [3]float64{r.Direction.X, r.Direction.Y, r.Direction.Z}
+	tmin := math.Inf(-1)
+	tmax := math.Inf(1)
+	for i := 0; i < 3; i++ {
+		if dir[i] == 0 {
+			// The ray stays in a plane perpendicular to this axis. It
+			// intersects the slab only if its origin is inside it.
+			if origin[i] < mins[i] || origin[i] > maxs[i] {
+				return 1, 0
+			}
+			continue
+		}
+		t1 := (mins[i] - origin[i]) / dir[i]
+		t2 := (maxs[i] - origin[i]) / dir[i]
+		if t1 > t2 {
+			t1, t2 = t2, t1
+		}
+		if t1 > tmin {
+			tmin = t1
+		}
+		if t2 < tmax {
+			tmax = t2
+		}
+		if tmin > tmax {
+			return tmin, tmax
+		}
 	}
-	t1 := math.Max(math.Max(x1, y1), z1)
-	t2 := math.Min(math.Min(x2, y2), z2)
-	return t1, t2
+	return tmin, tmax
 }
 
 func (b *Box) Partition(axis Axis, point float64) (left, right bool) {

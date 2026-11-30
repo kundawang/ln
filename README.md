@@ -37,6 +37,7 @@ Here's one of my drawings from the plotter...
 	- Difference
 	- Union
 - Output to PNG or SVG
+- Perspective and parallel (orthographic) cameras
 
 ## How it Works
 
@@ -115,6 +116,45 @@ func main() {
 ### The Output
 
 ![Cube](http://i.imgur.com/d2dGrOJ.png)
+
+## Parallel (Orthographic) Rendering
+
+`Render` uses a perspective camera. For technical line art, where parallel
+edges must stay parallel and geometry must not shrink with distance, use
+`RenderOrthographic`. It keeps the same scene, path chopping, clipping, and
+PNG/SVG output, but tests visibility with parallel rays along the view
+direction instead of rays aimed at a fixed eye.
+
+```go
+eye := ln.Vector{6, 7, 5}      // camera position
+center := ln.Vector{0, 0, 0}   // camera looks at
+up := ln.Vector{0, 0, 1}       // up direction
+
+width := 1024.0 // rendered width
+height := 768.0 // rendered height
+size := 3.0     // vertical world-space extent mapped to height pixels
+znear := 0.1    // near depth, distance along the view direction
+zfar := 100.0   // far depth, distance along the view direction
+step := 0.01    // visibility sampling step
+
+paths := scene.RenderOrthographic(eye, center, up, width, height, size, znear, zfar, step)
+paths.WriteToPNG("out.png", width, height)
+paths.WriteToSVG("out.svg", width, height)
+```
+
+`size` replaces the field of view: a segment of length `size` perpendicular to
+the view direction spans `height` pixels, and the horizontal extent follows
+`width/height`, so pixels stay square on non-square canvases. Moving `eye`
+toward or away from the scene does not change the projected size.
+
+`RenderOrthographicWithMatrix` is the matrix-based counterpart of
+`RenderWithMatrix`; pass a parallel projection `matrix` and a `direction`
+pointing from the scene toward the viewer.
+
+Both entry points return `nil` for a degenerate camera (zero view direction,
+`up` parallel to the view direction, non-finite values, non-positive width,
+height or size, or an empty near/far range). The default perspective `Render`
+is unchanged, and `RenderWithMatrix` still uses perspective visibility rays.
 
 ## Custom Texturing
 
