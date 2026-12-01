@@ -149,6 +149,26 @@ func (p Paths) Filter(f Filter) Paths {
 	return result
 }
 
+// FilterAdaptive applies f to each path with adaptive visible-interval
+// refinement at the given tolerance. See Path.FilterAdaptive.
+func (p Paths) FilterAdaptive(f Filter, tolerance float64) Paths {
+	var result Paths
+	for _, path := range p {
+		result = append(result, path.FilterAdaptive(f, tolerance)...)
+	}
+	return result
+}
+
+// FilterVisible applies visible to each path with adaptive visible-interval
+// refinement at the given tolerance. See Path.FilterVisible.
+func (p Paths) FilterVisible(visible VisibleFunc, tolerance float64) Paths {
+	var result Paths
+	for _, path := range p {
+		result = append(result, path.FilterVisible(visible, tolerance)...)
+	}
+	return result
+}
+
 func (p Paths) Simplify(threshold float64) Paths {
 	var result Paths
 	for _, path := range p {
@@ -189,7 +209,7 @@ func (p Paths) WriteToPNG(path string, width, height float64) {
 		}
 	}
 	dc.Stroke()
-	dc.WritePNG(path)
+	dc.SavePNG(path)
 }
 
 func (p Paths) ToSVG(width, height float64) string {
